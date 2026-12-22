@@ -1,0 +1,69 @@
+# Tiny Machine Learning For Aerial Ship Detection
+# ===============================================
+# The project's ONE environment: training, compression (distillation,
+# pruning, int8 for ESP-DL), deployment to the board and the board checks.
+# Only what the project really imports. The previous file was a 128-line
+# `pip freeze` (with beautifulsoup4, bleach, debugpy and all of Jupyter) that
+# did not distinguish dependencies from whatever the environment dragged in.
+#
+# There used to be a second venv (.venv-export, requirements-export.txt) for
+# the TFLite Micro route, which needed torch >= 2.11 (litert-torch) while
+# training ran on 2.5.1. Training moved to torch 2.12 and the board moved to
+# ESP-DL, so nothing forces two environments anymore.
+#
+#   pip install -r requirements.txt
+
+# --- Core: training and inference -----------------------------------------
+# Raised from 2.5.1 for QAT. torch and torchvision move together:
+# torchvision 0.27.x <-> torch 2.12.x.
+#
+# They are installed with the platform's variant: here it is the CPU one, on
+# the cluster the CUDA one. If it has to be forced, pick the CUDA tag the
+# cluster driver supports (nvidia-smi shows the maximum) from
+# https://pytorch.org/get-started/locally/ -- cu121 no longer exists for 2.12:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu1XX
+#
+# Since torch 2.6, torch.load defaults to weights_only=True: loading a full
+# pickled checkpoint by hand needs weights_only=False. YOLO(...) handles it.
+torch==2.12.1
+torchvision==0.27.1
+
+# 8.4.157 or later: below it `quantize=` does not exist, and the `end2end`
+# argument had not yet been replaced by the tri-state `nms`.
+# To reproduce the historical metrics, pass nms=False, which selects the
+# NMS-free head they were measured with.
+ultralytics>=8.4.157
+
+# --- Dataset and preprocessing --------------------------------------------
+numpy==2.4.6
+opencv-python==4.13.0.92
+pillow==12.2.0
+PyYAML==6.0.3
+scikit-learn==1.8.0           # StratifiedGroupKFold in fold_pipeline.py
+tqdm==4.68.3
+
+# --- Results analysis -----------------------------------------------------
+matplotlib==3.10.9
+scipy==1.17.1                 # Spearman correlation in eval_analysis.ipynb
+openpyxl==3.1.5               # metrics workbook in metrics_excel.py
+pyserial==3.5                 # mAP on the board (deployment_metrics.py --on-device, --raw-maps)
+mlflow==3.17.2                # compare_models.py --mlflow (mlflow_tracking.py) only
+ipykernel==7.4.0              # kernel to run eval_analysis.ipynb (VS Code / Jupyter)
+# The figures use Times New Roman, a system font rather than a pip package.
+# Windows ships it; on Linux (e.g. the cluster) install it (Debian/Ubuntu:
+# ttf-mscorefonts-installer), or matplotlib substitutes another font and warns.
+
+# --- Model transfer -------------------------------------------------------
+huggingface_hub==1.20.1
+
+# --- Tests ----------------------------------------------------------------
+pytest==9.1.1                 # pytest Trainings/tests/ -q
+
+# --- Compression, deployment and board checks ------------------------------
+torch-pruning==1.6.1          # compress_model.py --prune: structured channel pruning
+esp-ppq==1.3.14               # int8 for ESP-DL (PTQ, QAT), .espdl export, board_check.py
+# esp-ppq pins these two (its pyproject: onnx>=1.18,<1.20; onnxsim==0.8.1).
+# Checked 2026-11-11: an .espdl from this esp-ppq loads and runs on the ESP-DL
+# 3.3.11 the Arduino esp32 core 3.3.12 ships, and Model::test() passes.
+onnx==1.19.1
+onnxsim==0.8.1
